@@ -1,0 +1,25 @@
+# herdr plugin manifest: https://herdr.dev/docs/plugins/
+id = "zhenda.groupchat"
+name = "Group Chat Relay"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "A minimal multi-agent group chat relay: speakers append lines to a shared transcript, observers just read, everything runs on the herdr CLI."
+platforms = ["linux", "macos", "windows"]
+
+[[actions]]
+id = "round"
+title = "Run one group chat round"
+contexts = ["workspace"]
+command = ["python", "groupchat.py", "round"]
+
+[[actions]]
+id = "status"
+title = "Show group chat members"
+contexts = ["workspace"]
+command = ["python", "groupchat.py", "status"]
+
+[[panes]]
+id = "log"
+title = "Group Chat Log"
+placement = "overlay"
+command = ["python", "groupchat.py", "log", "--follow"]

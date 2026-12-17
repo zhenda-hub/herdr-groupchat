@@ -1,0 +1,11 @@
+{
+  "speakers": [
+    {"name": "agent1", "pane": "w1:p1"},
+    {"name": "agent2", "pane": "w1:p2"},
+    {"name": "agent3", "pane": "w1:p3"}
+  ],
+  "observers": [
+    {"name": "agent4", "pane": "w1:p4"},
+    {"name": "agent5", "pane": "w1:p5"}
+  ]
+}

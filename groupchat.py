@@ -1,0 +1,315 @@
+# -*- coding: utf-8 -*-
+"""极简 herdr 群聊转发器 / Minimal herdr group chat relay.
+
+用法:
+  python groupchat.py init [--force]          # 生成默认 roster.json
+  python groupchat.py post "消息内容"          # 人工发一条
+  python groupchat.py round [--rounds N]       # 跑 N 轮 (默认 1)
+  python groupchat.py log [-n N] [--follow]    # 看最近 N 条 / 持续跟踪
+  python groupchat.py status                   # 看成员角色
+
+目录约定（作为 herdr 插件运行时自动使用插件自己的目录）:
+  roster.json         -> HERDR_PLUGIN_CONFIG_DIR (回退到脚本目录)
+  room.jsonl / outbox -> HERDR_PLUGIN_STATE_DIR  (回退到脚本目录)
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+CONFIG_DIR = os.environ.get("HERDR_PLUGIN_CONFIG_DIR") or BASE
+STATE_DIR = os.environ.get("HERDR_PLUGIN_STATE_DIR") or BASE
+ROSTER_FILE = os.path.join(CONFIG_DIR, "roster.json")
+ROOM_FILE = os.path.join(STATE_DIR, "room.jsonl")
+OUTBOX = os.path.join(STATE_DIR, "outbox")
+EXAMPLE_ROSTER = os.path.join(BASE, "roster.example.json")
+HERDR = os.environ.get("HERDR_BIN_PATH") or shutil.which("herdr") or "herdr"
+CONTEXT_MSGS = 20      # 提示词里带多少条最近记录
+MAX_TEXT = 200         # 单条发言截断长度
+
+DEFAULT_ROSTER = {
+    "speakers": [
+        {"name": "agent1", "pane": "w1:p1"},
+        {"name": "agent2", "pane": "w1:p2"},
+        {"name": "agent3", "pane": "w1:p3"},
+    ],
+    "observers": [
+        {"name": "agent4", "pane": "w1:p4"},
+        {"name": "agent5", "pane": "w1:p5"},
+    ],
+}
+
+
+def load_roster():
+    with open(ROSTER_FILE, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_room():
+    if not os.path.exists(ROOM_FILE):
+        return []
+    msgs = []
+    with open(ROOM_FILE, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                msgs.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+    return msgs
+
+
+def append_msg(msgs, sender, text):
+    msg = {
+        "seq": (msgs[-1]["seq"] + 1) if msgs else 1,
+        "from": sender,
+        "text": text,
+        "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    msgs.append(msg)
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(ROOM_FILE, "a", encoding="utf-8") as f:
+        f.write(json.dumps(msg, ensure_ascii=False) + "\n")
+    return msg
+
+
+def fmt_context(msgs):
+    tail = msgs[-CONTEXT_MSGS:]
+    if not tail:
+        return "(暂无消息)"
+    return "\n".join(f"[{m['seq']}] {m['from']}: {m['text']}" for m in tail)
+
+
+def herdr_prompt(pane, text, timeout_sec):
+    """返回 (ok, err)。--wait 等待 agent 回到 settled 状态。"""
+    cmd = [HERDR, "agent", "prompt", pane, text, "--wait",
+           "--timeout", str(int(timeout_sec * 1000))]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace",
+                           timeout=timeout_sec + 15)
+    except subprocess.TimeoutExpired:
+        return False, "timeout"
+    except OSError as e:
+        return False, str(e)[:120]
+    if p.returncode != 0:
+        err = (p.stderr or p.stdout or "").strip()
+        try:
+            err = json.loads(err).get("error", {}).get("code", err)
+        except Exception:
+            pass
+        return False, err[:120]
+    return True, ""
+
+
+def speaker_prompt(name, ctx, outfile):
+    return (
+        f"【群聊】你是群成员「{name}」。以下是群里最近的聊天记录：\n"
+        f"{ctx}\n\n"
+        f"请以「{name}」的身份，只说一句要在群里说的话"
+        f"（中文，不超过 80 字，不要带自己的名字前缀，不要用引号包起来）。"
+        f"用 write 工具把这句纯文本写入 {outfile}（覆盖写入），"
+        f"不要调用其他工具，不要做别的事，写完就结束。"
+    )
+
+
+def observer_prompt(name, ctx):
+    return (
+        f"【群聊围观】你是群成员「{name}」，在群里只看不说。"
+        f"以下是群里最近的聊天记录：\n{ctx}\n\n"
+        f"看一遍就行，不要回复、不要调用任何工具、不要写任何文件。"
+    )
+
+
+def clean_outbox(name):
+    os.makedirs(OUTBOX, exist_ok=True)
+    path = os.path.join(OUTBOX, name + ".txt")
+    if os.path.exists(path):
+        os.remove(path)
+    return path
+
+
+def read_outbox(path, previous_text):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            raw = f.read().strip()
+    except OSError:
+        return None, "没写发言文件"
+    if not raw:
+        return None, "发言文件是空的"
+    # 取第一行，只去掉可能自带的 "名字:" / "名字：" 前缀和引号
+    line = raw.splitlines()[0].strip().strip('"“”')
+    line = re.sub(r"^[A-Za-z0-9_\-]{1,12}\s*[:：]\s*", "", line).strip()
+    line = line[:MAX_TEXT]
+    if not line:
+        return None, "发言被清理后为空"
+    if line == previous_text:
+        return None, "与上次发言重复"
+    return line, ""
+
+
+def run_round(roster, msgs, timeout_sec, quiet=False):
+    speakers = roster.get("speakers", [])
+    observers = roster.get("observers", [])
+    prev = {s["name"]: None for s in speakers}
+    for m in reversed(msgs):
+        if m["from"] in prev and prev[m["from"]] is None:
+            prev[m["from"]] = m["text"]
+        if all(v is not None for v in prev.values()):
+            break
+
+    ctx = fmt_context(msgs)
+    outfiles = {s["name"]: clean_outbox(s["name"]) for s in speakers}
+
+    # 并发 prompt 发言者
+    with ThreadPoolExecutor(max_workers=max(len(speakers), 1)) as ex:
+        futs = {
+            s["name"]: ex.submit(herdr_prompt, s["pane"],
+                                 speaker_prompt(s["name"], ctx, outfiles[s["name"]]),
+                                 timeout_sec)
+            for s in speakers
+        }
+        results = {}
+        for name, fut in futs.items():
+            try:
+                results[name] = fut.result()
+            except Exception as e:
+                results[name] = (False, str(e)[:100])
+
+    said = 0
+    for s in speakers:
+        name = s["name"]
+        ok, err = results[name]
+        text, why = read_outbox(outfiles[name], prev[name])
+        if text:
+            append_msg(msgs, name, text)
+            said += 1
+            if not quiet:
+                print(f"  {name}: {text}")
+        else:
+            reason = why if ok else f"{why} (prompt: {err})"
+            if not quiet:
+                print(f"  [{name} 跳过: {reason}]")
+            append_msg(msgs, "system", f"{name} 未发言: {reason}")
+
+    # 围观者：带着本轮更新后的记录读一遍，不发言
+    if observers:
+        ctx2 = fmt_context(msgs)
+
+        def lurk(o):
+            return herdr_prompt(o["pane"], observer_prompt(o["name"], ctx2), timeout_sec)
+
+        with ThreadPoolExecutor(max_workers=len(observers)) as ex:
+            for o, (ok, err) in zip(observers, ex.map(lurk, observers)):
+                if not ok and not quiet:
+                    print(f"  [{o['name']} 围观 prompt 失败: {err}]")
+    return said
+
+
+def cmd_init(args):
+    if os.path.exists(ROSTER_FILE) and not args.force:
+        print(f"已存在: {ROSTER_FILE}（要覆盖加 --force）")
+        return
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    src = EXAMPLE_ROSTER if os.path.exists(EXAMPLE_ROSTER) else None
+    if src:
+        shutil.copyfile(src, ROSTER_FILE)
+    else:
+        with open(ROSTER_FILE, "w", encoding="utf-8") as f:
+            json.dump(DEFAULT_ROSTER, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    print(f"已写入: {ROSTER_FILE}")
+    print("编辑它，把 pane 换成 herdr 里实际的 pane id（herdr pane list）")
+
+
+def cmd_post(args):
+    msgs = load_room()
+    m = append_msg(msgs, "user", args.text)
+    print(f"[{m['seq']}] user: {m['text']}")
+
+
+def cmd_round(args):
+    roster = load_roster()
+    msgs = load_room()
+    if not msgs:
+        print("房间还是空的，先 post 一条开场消息吧", file=sys.stderr)
+        sys.exit(1)
+    for i in range(args.rounds):
+        print(f"===== 第 {i + 1}/{args.rounds} 轮 =====")
+        t0 = time.time()
+        said = run_round(roster, msgs, args.timeout)
+        print(f"--- 本轮 {said} 人发言，耗时 {time.time() - t0:.0f}s，累计 {len(load_room())} 条 ---")
+
+
+def cmd_log(args):
+    if not args.follow:
+        for m in load_room()[-args.n:]:
+            print(f"[{m['seq']}] {m['from']}: {m['text']}")
+        return
+    seen = set()
+    while True:
+        msgs = load_room()
+        for m in msgs:
+            key = (m.get("seq"), m.get("ts"))
+            if key not in seen:
+                seen.add(key)
+                print(f"[{m['seq']}] {m['from']}: {m['text']}", flush=True)
+        # 只保留最近 200 个 key，避免长期运行内存增长
+        if len(seen) > 400:
+            seen = set(list(seen)[-200:])
+        time.sleep(1.0)
+
+
+def cmd_status(args):
+    roster = load_roster()
+    print("发言者:")
+    for s in roster.get("speakers", []):
+        print(f"  {s['name']:6s} {s['pane']}")
+    print("围观者:")
+    for o in roster.get("observers", []):
+        print(f"  {o['name']:6s} {o['pane']}")
+    print(f"roster: {ROSTER_FILE}")
+    print(f"room:   {ROOM_FILE}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="herdr 极简群聊转发器 / Minimal herdr group chat relay")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_init = sub.add_parser("init", help="生成默认 roster.json")
+    p_init.add_argument("--force", action="store_true")
+    p_init.set_defaults(func=cmd_init)
+
+    p_post = sub.add_parser("post", help="人工发一条消息")
+    p_post.add_argument("text")
+    p_post.set_defaults(func=cmd_post)
+
+    p_round = sub.add_parser("round", help="跑一轮/多轮群聊")
+    p_round.add_argument("--rounds", type=int, default=1)
+    p_round.add_argument("--timeout", type=float, default=100.0,
+                         help="单个 agent 的等待秒数 (默认 100)")
+    p_round.set_defaults(func=cmd_round)
+
+    p_log = sub.add_parser("log", help="看聊天记录")
+    p_log.add_argument("-n", type=int, default=50)
+    p_log.add_argument("--follow", action="store_true", help="持续跟踪新消息")
+    p_log.set_defaults(func=cmd_log)
+
+    p_status = sub.add_parser("status", help="看成员角色")
+    p_status.set_defaults(func=cmd_status)
+
+    args = ap.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    main()
