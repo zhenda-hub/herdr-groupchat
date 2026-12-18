@@ -40,6 +40,7 @@
    ```
    得到 `<任务目录>/tasks/<task>/`，里面有 `task.md`、`meta.json`、`outbox/`。
 2. 写**统一 brief** 到 `<任务目录>/tasks/<task>/task.md`：由你根据用户任务自行补全范围、验收标准、输出格式、字数/约束、只读或可改；所有 worker 读同一份。
+   - **如果任务是网页服务/需要起服务**：给每个 worker 分配**不同端口**（例如按 worker 顺序分配 3000、3001、3002… 或各自独立区间），写进 `task.md` 和各 worker 提示词，避免多个 worker 同时启动时端口冲突。
 3. 为每个 worker 建独立 tab 和 workspace：
    - 先建目录 `<任务目录>/tasks/<task>/outbox/<worker名>/`（tab 的 cwd 必须存在）。
    - tab cwd 用该目录（就是该 worker 的 workspace）：

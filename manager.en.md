@@ -39,6 +39,7 @@ Always call `groupchat.py` by **absolute path**: `python "<plugin dir>\groupchat
    ```
    Result: `<task dir>/tasks/<task>/` containing `task.md`, `meta.json`, `outbox/`.
 2. Write the **shared brief** into `<task dir>/tasks/<task>/task.md`: fill in scope, acceptance criteria, output format, length/constraints, read-only or editable yourself from the user's task. All workers read the same brief.
+   - **If the task is a web service / needs to start a server**: assign **a different port to each worker** (e.g. 3000, 3001, 3002... in worker order or separate ranges), and write it into `task.md` and each worker's prompt so parallel workers do not collide on ports.
 3. Give each worker its own tab and workspace:
    - First create `<task dir>/tasks/<task>/outbox/<worker>/` (the tab cwd must exist).
    - Use that directory as the worker's tab cwd (its workspace):
