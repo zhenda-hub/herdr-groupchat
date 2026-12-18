@@ -26,8 +26,11 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.environ.get("HERDR_PLUGIN_CONFIG_DIR") or BASE
 STATE_DIR = os.environ.get("HERDR_PLUGIN_STATE_DIR") or BASE
 ROSTER_FILE = os.path.join(CONFIG_DIR, "roster.json")
+CONFIG_FILE = os.path.join(BASE, "config.json")
 ROOM_FILE = os.path.join(STATE_DIR, "room.jsonl")
 OUTBOX = os.path.join(STATE_DIR, "outbox")
+DEFAULT_ROUNDS = 3
+DEFAULT_OUTPUT_DIR = "~/herdr-tasks"
 EXAMPLE_ROSTER = os.path.join(BASE, "roster.example.json")
 HERDR = os.environ.get("HERDR_BIN_PATH") or shutil.which("herdr") or "herdr"
 CONTEXT_MSGS = 20      # 提示词里带多少条最近记录
@@ -49,6 +52,37 @@ DEFAULT_ROSTER = {
 def load_roster():
     with open(ROSTER_FILE, encoding="utf-8") as f:
         return json.load(f)
+
+
+def load_config():
+    cfg = {"rounds": DEFAULT_ROUNDS, "output_dir": DEFAULT_OUTPUT_DIR}
+    try:
+        with open(CONFIG_FILE, encoding="utf-8") as f:
+            raw = json.load(f)
+        rounds = int(raw.get("rounds", DEFAULT_ROUNDS))
+        if rounds > 0:
+            cfg["rounds"] = rounds
+        out = raw.get("output_dir")
+        if isinstance(out, str) and out.strip():
+            cfg["output_dir"] = out.strip()
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return cfg
+
+
+def tasks_dir():
+    return os.path.expanduser(load_config()["output_dir"])
+
+
+def current_task_file():
+    return os.path.join(tasks_dir(), ".current-task")
+
+
+def make_task_name(name):
+    """简单任务名 + 年月日时分。"""
+    slug = re.sub(r'[<>:"/\\|?*\s]+', "-", name.strip())
+    slug = re.sub(r"-+", "-", slug).strip("-.") or "task"
+    return f"{slug}-{time.strftime('%Y%m%d%H%M')}"
 
 
 def load_room():
@@ -242,8 +276,9 @@ def cmd_round(args):
     if not msgs:
         print("房间还是空的，先 post 一条开场消息吧", file=sys.stderr)
         sys.exit(1)
-    for i in range(args.rounds):
-        print(f"===== 第 {i + 1}/{args.rounds} 轮 =====")
+    rounds = args.rounds if args.rounds is not None else load_config()["rounds"]
+    for i in range(rounds):
+        print(f"===== 第 {i + 1}/{rounds} 轮 =====")
         t0 = time.time()
         said = run_round(roster, msgs, args.timeout)
         print(f"--- 本轮 {said} 人发言，耗时 {time.time() - t0:.0f}s，累计 {len(load_room())} 条 ---")
@@ -266,6 +301,80 @@ def cmd_log(args):
         if len(seen) > 400:
             seen = set(list(seen)[-200:])
         time.sleep(1.0)
+
+
+def _task_path(name):
+    base = os.path.abspath(tasks_dir())
+    path = os.path.abspath(os.path.join(base, name))
+    if os.path.dirname(path) != base:
+        raise ValueError("task 目录名非法")
+    return path
+
+
+def cmd_task(args):
+    if args.task_cmd == "new":
+        tid = make_task_name(args.name)
+        tdir = _task_path(tid)
+        os.makedirs(os.path.join(tdir, "outbox"), exist_ok=True)
+        task_file = os.path.join(tdir, "task.md")
+        if not os.path.exists(task_file):
+            with open(task_file, "w", encoding="utf-8") as f:
+                f.write(f"# {args.name}\n")
+        meta_file = os.path.join(tdir, "meta.json")
+        if not os.path.exists(meta_file):
+            with open(meta_file, "w", encoding="utf-8") as f:
+                json.dump({"title": args.name, "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                           "status": "active", "workers": {}}, f, ensure_ascii=False, indent=2)
+        with open(current_task_file(), "w", encoding="utf-8") as f:
+            f.write(tid)
+        print(f"已创建: {tdir}")
+    elif args.task_cmd == "bind":
+        try:
+            tdir = _task_path(args.name)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            sys.exit(1)
+        meta_file = os.path.join(tdir, "meta.json")
+        if not os.path.exists(meta_file):
+            print(f"task 不存在或没有 meta.json: {tdir}", file=sys.stderr)
+            sys.exit(1)
+        os.makedirs(os.path.join(tdir, "outbox", args.worker), exist_ok=True)
+        meta = json.load(open(meta_file, encoding="utf-8"))
+        meta.setdefault("workers", {})[args.worker] = {
+            "tab_id": args.tab_id, "pane_id": args.pane_id, "agent": args.agent}
+        with open(meta_file, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+        print(f"已绑定 {args.worker} -> {args.tab_id}")
+    elif args.task_cmd == "list":
+        tdir_base = tasks_dir()
+        if not os.path.isdir(tdir_base):
+            print("暂无 task")
+            return
+        for name in sorted(os.listdir(tdir_base)):
+            tdir = os.path.join(tdir_base, name)
+            if not os.path.isdir(tdir):
+                continue
+            size = sum(os.path.getsize(os.path.join(r, f))
+                       for r, _, fs in os.walk(tdir) for f in fs)
+            ts = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(tdir)))
+            print(f"{name}\t{ts}\t{size}B")
+    elif args.task_cmd == "rm":
+        try:
+            tdir = _task_path(args.name)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            sys.exit(1)
+        if not os.path.isdir(tdir):
+            print(f"不存在: {tdir}", file=sys.stderr)
+            sys.exit(1)
+        for r, _, fs in os.walk(tdir):
+            for f in fs:
+                print(os.path.join(r, f))
+        shutil.rmtree(tdir)
+        cur = current_task_file()
+        if os.path.exists(cur) and open(cur, encoding="utf-8").read().strip() == args.name:
+            os.remove(cur)
+        print(f"已删除: {tdir}")
 
 
 def cmd_status(args):
@@ -293,7 +402,8 @@ def main():
     p_post.set_defaults(func=cmd_post)
 
     p_round = sub.add_parser("round", help="跑一轮/多轮群聊")
-    p_round.add_argument("--rounds", type=int, default=1)
+    p_round.add_argument("--rounds", type=int, default=None,
+                         help="轮数 (默认读 config.json，未配置为 3)")
     p_round.add_argument("--timeout", type=float, default=100.0,
                          help="单个 agent 的等待秒数 (默认 100)")
     p_round.set_defaults(func=cmd_round)
@@ -305,6 +415,21 @@ def main():
 
     p_status = sub.add_parser("status", help="看成员角色")
     p_status.set_defaults(func=cmd_status)
+
+    p_task = sub.add_parser("task", help="管理 task 目录")
+    task_sub = p_task.add_subparsers(dest="task_cmd", required=True)
+    p_tnew = task_sub.add_parser("new", help="创建 task 目录")
+    p_tnew.add_argument("name")
+    task_sub.add_parser("list", help="列出 task")
+    p_trm = task_sub.add_parser("rm", help="删除整个 task 目录")
+    p_trm.add_argument("name")
+    p_tbind = task_sub.add_parser("bind", help="记录 worker 对应的 tab")
+    p_tbind.add_argument("name")
+    p_tbind.add_argument("worker")
+    p_tbind.add_argument("tab_id")
+    p_tbind.add_argument("pane_id")
+    p_tbind.add_argument("agent")
+    p_task.set_defaults(func=cmd_task)
 
     args = ap.parse_args()
     args.func(args)

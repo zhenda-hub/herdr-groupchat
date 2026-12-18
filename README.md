@@ -78,12 +78,93 @@ python groupchat.py log -n 20
 python groupchat.py log --follow
 ```
 
+### 快捷 action（总管 / 结束 task）
+
+插件声明了两个 action：
+
+- `启动总管 tab`（`start-manager`）：新建 `Manager` tab，启动 pi 并自动发 `manager.md` 开场白。
+- `结束 task`（`end-task`）：读取当前 task 的 `meta.json`，关闭所有 worker tab（不关总管 tab），保留产物。
+
+Herdr 没有内置插件命令面板，需要在 herdr 的 `config.toml` 里绑快捷键：
+
+- Windows: `%APPDATA%\herdr\config.toml`
+- Linux / macOS: `~/.config/herdr/config.toml`
+
+在文件末尾追加：
+
+```toml
+[[keys.command]]
+key = "prefix+m"
+type = "plugin_action"
+command = "zhenda.groupchat.start-manager"
+description = "启动总管 tab"
+
+[[keys.command]]
+key = "prefix+e"
+type = "plugin_action"
+command = "zhenda.groupchat.end-task"
+description = "结束 task"
+```
+
+`prefix` 默认是 `ctrl+b`（可在 `[keys]` 里改）。保存后执行：
+
+```bash
+herdr server reload-config
+```
+
+之后：
+- 按 `ctrl+b` 松开，再按 `m` → 启动总管 tab
+- 按 `ctrl+b` 松开，再按 `e` → 结束当前 task
+- 按 `ctrl+b` 松开，再按 `?` → 打开按键帮助，能看到这两项
+
+不绑快捷键也可以直接命令行调用：
+
+```bash
+herdr plugin action invoke zhenda.groupchat.start-manager
+herdr plugin action invoke zhenda.groupchat.end-task
+```
+
+总管创建 worker tab 后用
+`python groupchat.py task bind <task目录名> <worker> <tab_id> <pane_id> <agent>` 记录，
+`end-task` 才能知道该关哪些 tab。
+
 作为插件使用时，也可以在 herdr 里直接调用：
 
 ```bash
 herdr plugin action invoke zhenda.groupchat.round   # 跑一轮
 herdr plugin action invoke zhenda.groupchat.status  # 看成员
 herdr plugin pane open --plugin zhenda.groupchat --entrypoint log  # 打开聊天记录面板（overlay）
+```
+
+## 配置轮数与任务目录
+
+仓库根目录 `config.json`：
+
+```json
+{
+  "rounds": 3,
+  "output_dir": "~/herdr-tasks"
+}
+```
+
+- `rounds`：默认讨论轮数（默认 3），`round --rounds N` 可临时覆盖。
+- `output_dir`：任务输出目录，默认 `~/herdr-tasks`，task 文件夹直接建在该目录下。
+
+任务目录：
+
+```text
+<output_dir>/<简单任务名>-<YYYYMMDDHHMM>/
+  task.md
+  meta.json
+  outbox/
+    <worker>/     # 每个 worker 的工作目录
+  report.md
+```
+
+```bash
+python groupchat.py task new "saas-review"   # 建 task 目录 + 各 speaker 的 outbox/<name>/
+python groupchat.py task list                # 列出 task（时间、大小）
+python groupchat.py task rm <目录名>          # 删整个 task 目录（先打印文件清单）
 ```
 
 ## 每轮里发生了什么

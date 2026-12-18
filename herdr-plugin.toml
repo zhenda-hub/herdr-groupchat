@@ -18,6 +18,18 @@ title = "Show group chat members"
 contexts = ["workspace"]
 command = ["python", "groupchat.py", "status"]
 
+[[actions]]
+id = "start-manager"
+title = "启动总管 tab"
+contexts = ["workspace"]
+command = ["python", "plugin_actions.py", "start-manager"]
+
+[[actions]]
+id = "end-task"
+title = "结束 task"
+contexts = ["workspace"]
+command = ["python", "plugin_actions.py", "end-task"]
+
 [[panes]]
 id = "log"
 title = "Group Chat Log"
