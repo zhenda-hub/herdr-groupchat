@@ -4,15 +4,15 @@ English | [简体中文](README.zh-CN.md)
 
 Minimal herdr plugin for multi-agent collaboration. Python stdlib only.
 
-## Core architecture: 总-分-总
+## Core architecture: one task in, fan out, one report out
 
 ```
-Manager (总)  →  workers (分)  →  Manager report (总)
+Manager  →  workers  →  Manager report
 ```
 
-1. **总**: Manager tab takes one task and picks the workers/agents.
-2. **分**: each worker runs in its own tab, with its own output folder.
-3. **总**: Manager collects all outputs and writes `report.md`.
+1. **Task**: the Manager tab takes one task and picks the workers/agents.
+2. **Fan out**: each worker runs in its own tab, with its own output folder.
+3. **Report**: the Manager collects all outputs and writes `report.md`.
 
 ## Quick start
 
