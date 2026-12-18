@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """herdr 插件快捷动作：启动总管 tab / 结束 task。"""
 import json
+import locale
 import os
 import subprocess
 import sys
@@ -26,6 +27,28 @@ def _output_dir():
 
 TASKS_DIR = _output_dir()
 CURRENT_TASK = os.path.join(TASKS_DIR, ".current-task")
+
+
+def _manager_prompt_path():
+    lang = os.environ.get("TASKFLOW_LANG", "").lower()
+    if not lang:
+        for key in ("LANG", "LC_ALL", "LC_MESSAGES"):
+            lang = os.environ.get(key, "").lower()
+            if lang:
+                break
+    if not lang:
+        try:
+            lang = " ".join(locale.getlocale()).lower()
+        except Exception:
+            lang = ""
+    zh = lang.startswith("zh") or "chinese" in lang
+    zh_path = os.path.join(PLUGIN_ROOT, "manager.md")
+    en_path = os.path.join(PLUGIN_ROOT, "manager.en.md")
+    order = (zh_path, en_path) if zh else (en_path, zh_path)
+    for p in order:
+        if os.path.exists(p):
+            return p
+    return zh_path
 
 
 def herdr(*args, timeout=60):
@@ -70,8 +93,9 @@ def start_manager():
         print("总管 pane 一直未就绪", file=sys.stderr)
         return 1
 
-    manager_md = os.path.join(PLUGIN_ROOT, "manager.md")
-    body = open(manager_md, encoding="utf-8").read() if os.path.exists(manager_md) else "你是总管。"
+    manager_md = _manager_prompt_path()
+    with open(manager_md, encoding="utf-8") as f:
+        body = f.read()
     prompt = (
         "【运行环境】\n"
         f"插件目录: {PLUGIN_ROOT}\n"

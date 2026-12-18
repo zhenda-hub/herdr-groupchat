@@ -18,25 +18,17 @@ Manager（总）  →  workers（分）  →  Manager 汇总（总）
 
 ## subagent 的两种用法
 
-**1. 同一项工作，多个不同 agent 竞争** —— 提高质量。
+**1. 同一项工作，多个不同 agent 竞争（本项目做这个）** —— 提高质量。
 
 ```
 同一个任务 → Claude Code、Codex、OpenCode、pi、DeepSeek Harness ...
 ```
 
-每个 agent 在自己的 **workspace** 里独立完成；Manager 对比结果、合并最好的部分或选出赢家。适合设计、架构、疑难 bug、高风险决策。
+每个 agent 在自己的 **workspace**（独立工作目录）里完成；Manager 按 worker 实名对比、选出赢家，写一份 report 供用户定夺。适合新项目、架构、调研、代码评审类竞争。worktree 隔离暂为 TODO。
 
-**2. 不同工作，多个同类 agent 并行** —— 提高速度。
+**2. 不同工作，多个同类 agent 并行（本项目不做）** —— 提高速度，使用 worktree。很多 agent 已经原生做了这个，所以 herdr-taskflow 不重复造。
 
-```
-任务 A → pi worker 1（worktree 1）
-任务 B → pi worker 2（worktree 2）
-任务 C → pi worker 3（worktree 3）
-```
-
-每个 worker 用独立的 **git worktree**，互不冲突。适合独立模块、测试、大重构。
-
-herdr-taskflow 两种都支持：每个 worker 是独立 tab，有自己的 workspace/工作目录和产出；也可以把 Claude Code、Codex、OpenCode、pi、DeepSeek Harness 或任何 herdr 能识别的 agent 混着用。
+herdr-taskflow 专注第 1 种：把不同 agent 当竞争 worker，每个 worker 独立 tab、独立工作目录和产出，由 Manager 收齐并汇总。支持 Claude Code、Codex、OpenCode、pi、DeepSeek Harness 或任何 herdr 能识别的 agent。
 
 只依赖 Python 标准库。
 
@@ -66,16 +58,32 @@ description = "结束 task"
 
 执行 `herdr server reload-config`。`prefix` 默认是 `ctrl+b`。
 
-1. 按 `ctrl+b` 松开，再按 `m`：打开 `Manager` tab。
-2. 告诉 Manager 任务是什么、要用哪些 agent。
-3. 按 `ctrl+b` 松开，再按 `e`：结束 task，关闭 worker tab，保留输出。
-
 命令行等价：
 
 ```bash
 herdr plugin action invoke zhenda.taskflow.start-manager
 herdr plugin action invoke zhenda.taskflow.end-task
 ```
+
+## 使用说明
+
+1. 按 `ctrl+b` 松开，再按 `m`：打开 `Manager` tab。
+2. 告诉 Manager 任务是什么、要用哪些 agent、思考级别，例如：
+   > 任务：给一个待办事项 CLI 工具写架构方案。用 w-claude、w-codex、w-pi 三个 agent 竞争。思考级别：low。
+3. Manager 会：
+   - 创建 `~/herdr-tasks/<任务名>-<YYYYMMDDHHMM>/`
+   - 写统一 brief 到 `task.md`
+   - 给每个 worker 开一个 tab，工作目录（workspace）为 `outbox/<worker>/`
+   - 先让所有 worker 列出计划（`plan.md`）给你看
+   - 你有修改意见就继续改计划，直到你同意才执行并收 `result.md`
+   - 实名对比、选出赢家，写 `report.md`
+4. 看结果：
+   - 汇总：`~/herdr-tasks/<task>/report.md`
+   - 各 worker 计划/结果：`outbox/<worker>/plan.md`、`outbox/<worker>/result.md`
+   - `report.md` 只供参考，**最终由你定夺**。
+5. 按 `ctrl+b` 松开，再按 `e`：结束 task，关闭 worker tab，保留输出。
+
+当前隔离方式是 **workspace only**（每个 worker 自己的文件夹）；worktree 隔离为 TODO。适合先从新项目、架构、调研、代码评审类竞争开始用。Manager 提示词按系统语言自动选择（中文环境用 `manager.md`，其他用 `manager.en.md`）；可用 `TASKFLOW_LANG=zh` 或 `en` 强制指定。
 
 ## 配置
 
@@ -88,7 +96,7 @@ herdr plugin action invoke zhenda.taskflow.end-task
 }
 ```
 
-- `rounds`：默认讨论轮数。
+- `rounds`：可选群聊功能的默认讨论轮数。
 - `output_dir`：任务输出根目录。
 
 ## 输出
@@ -102,17 +110,12 @@ herdr plugin action invoke zhenda.taskflow.end-task
     ├── report.md
     └── outbox/
         ├── w-claude/
-        │   ├── r1.md
-        │   ├── r2.md
-        │   └── r3.md
+        │   ├── plan.md
+        │   └── result.md
         ├── w-codex/
-        │   └── r1.md ...
-        ├── w-dsh/
-        │   └── r1.md ...
-        ├── w-opencode/
-        │   └── r1.md ...
-        └── w-pi/
-            └── r1.md ...
+        │   ├── plan.md
+        │   └── result.md
+        └── ...
 ```
 
 每个 worker 写自己的 `outbox/<worker>/` 目录。task 命令：

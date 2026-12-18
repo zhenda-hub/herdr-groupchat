@@ -16,25 +16,17 @@ Manager  →  workers  →  Manager report
 
 ## Two ways to use subagents
 
-**1. Compete for quality** — the same task goes to several *different* agents.
+**1. Compete for quality (what this project does)** — the same task goes to several *different* agents.
 
 ```
 same task → Claude Code, Codex, OpenCode, pi, DeepSeek Harness ...
 ```
 
-Each agent works in its own **workspace**; the Manager compares the results, merges the best parts, or picks a winner. Good for design, architecture, tricky bugs, and high-stakes decisions.
+Each agent works in its own **workspace** (its own working folder); the Manager compares the results by worker name, picks a winner, and writes a report for the user to decide. Good for new projects, architecture, research, and code review. Worktree isolation is a TODO.
 
-**2. Parallel for speed** — different tasks go to several *same-kind* agents.
+**2. Parallel for speed (not this project's focus)** — different tasks go to several *same-kind* agents, each in its own worktree. Many coding agents already do this natively, so herdr-taskflow does not try to replace it.
 
-```
-task A → pi worker 1 (worktree 1)
-task B → pi worker 2 (worktree 2)
-task C → pi worker 3 (worktree 3)
-```
-
-Each worker gets its own **git worktree**, so edits do not collide. Good for independent modules, tests, and large refactors.
-
-herdr-taskflow supports both: every worker is a separate tab with its own workspace/working folder and outputs. Mix any agents — Claude Code, Codex, OpenCode, pi, DeepSeek Harness, or any herdr-recognized agent.
+herdr-taskflow focuses on #1: mixing different agents as competing workers, each in its own tab with its own working folder and outputs, with the Manager collecting and reporting. Works with Claude Code, Codex, OpenCode, pi, DeepSeek Harness, or any herdr-recognized agent.
 
 Python stdlib only.
 
@@ -64,16 +56,32 @@ description = "End task"
 
 Run `herdr server reload-config`. `prefix` defaults to `ctrl+b`.
 
-1. `ctrl+b` → `m`: open a `Manager` tab.
-2. Tell the Manager the task and which agents to use.
-3. `ctrl+b` → `e`: end the task — closes its worker tabs, keeps outputs.
-
 CLI equivalent:
 
 ```bash
 herdr plugin action invoke zhenda.taskflow.start-manager
 herdr plugin action invoke zhenda.taskflow.end-task
 ```
+
+## Usage
+
+1. Press `ctrl+b` then `m` to open a `Manager` tab.
+2. Tell the Manager the task, which agents to use, and the thinking level, for example:
+   > Task: design an architecture for a todo CLI tool. Let w-claude, w-codex, and w-pi compete. Thinking level: low.
+3. The Manager will:
+   - create `~/herdr-tasks/<task-name>-<YYYYMMDDHHMM>/`
+   - write a shared brief in `task.md`
+   - create one tab per worker, each with its own workspace `outbox/<worker>/`
+   - have all workers write a plan first (`plan.md`) for you to review
+   - if you have feedback, revise plans until you approve; only then execute and collect `result.md`
+   - compare the outputs by worker name, pick a winner, and write `report.md`
+4. Check the results:
+   - report: `~/herdr-tasks/<task>/report.md`
+   - worker plans/results: `outbox/<worker>/plan.md`, `outbox/<worker>/result.md`
+   - `report.md` is for reference only — **you make the final decision**.
+5. Press `ctrl+b` then `e` to end the task: worker tabs are closed, outputs are kept.
+
+Current isolation is **workspace only** (each worker has its own folder). Worktree isolation is a TODO. Good first use cases: new projects, architecture, research, and code review competition. The Manager prompt is auto-selected by system locale (Chinese locale → `manager.md`, otherwise `manager.en.md`); set `TASKFLOW_LANG=zh` or `en` to override.
 
 ## Config
 
@@ -86,7 +94,7 @@ herdr plugin action invoke zhenda.taskflow.end-task
 }
 ```
 
-- `rounds`: default discussion rounds.
+- `rounds`: default rounds for the optional group chat relay.
 - `output_dir`: task output root.
 
 ## Output
@@ -100,17 +108,12 @@ herdr plugin action invoke zhenda.taskflow.end-task
     ├── report.md
     └── outbox/
         ├── w-claude/
-        │   ├── r1.md
-        │   ├── r2.md
-        │   └── r3.md
+        │   ├── plan.md
+        │   └── result.md
         ├── w-codex/
-        │   └── r1.md ...
-        ├── w-dsh/
-        │   └── r1.md ...
-        ├── w-opencode/
-        │   └── r1.md ...
-        └── w-pi/
-            └── r1.md ...
+        │   ├── plan.md
+        │   └── result.md
+        └── ...
 ```
 
 Each worker writes into its own `outbox/<worker>/` folder. Task commands:

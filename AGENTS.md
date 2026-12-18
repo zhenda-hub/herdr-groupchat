@@ -2,11 +2,13 @@
 
 ## 项目定位
 
-`herdr-taskflow` 是 herdr 多 agent 群聊/协作的编排器。核心流程是「总分总」：
+`herdr-taskflow` 是 herdr 多 agent 任务编排器。核心流程是「总分总 + 同题竞争」：
 
-1. 总管给一个总 task；
-2. 各 worker 独立产出、互相讨论；
-3. 总管汇总成 report 汇报。
+1. 总管给一个总 task，招多个**不同** agent 当 worker；
+2. 统一 brief 并发派发，先让每个 worker 只列计划 `outbox/<worker>/plan.md`；用户审阅并提意见直到同意后，才执行并输出 `outbox/<worker>/result.md`；
+3. 总管收集结果、实名对比、选赢家，写 `report.md`（仅供用户参考，最终由用户定夺）。
+
+当前只做「同一项工作，多个不同 agent 竞争」，隔离方式只做 **workspace**（worktree 为 TODO）。「不同工作分给多个同类 agent」很多工具原生支持，本项目不做。
 
 ## 任务目录约定（Task）
 
@@ -15,7 +17,7 @@
   task.md                 # 总管写的总任务
   meta.json               # 状态与 worker tab 绑定
   outbox/
-    <worker>/             # 每个 worker 的工作目录，产出写这里（r1.md / r2.md ...）
+    <worker>/             # 每个 worker 的工作目录（plan.md / result.md）
     w-pi/
     w-codex/
     ...
@@ -58,6 +60,11 @@
 - `groupchat.py task list` — 列出 task（名字、时间、大小）
 - `groupchat.py task rm <目录名>` — 删整个 task 目录（删前打印文件清单）
 - 查看某 worker 输出：直接看 `tasks/<task>/outbox/<worker>/`
+
+## 测试与 CI
+
+- 单元测试在 `tests/`，使用 Python 标准库 `unittest`：`python -m unittest discover -s tests -v`。
+- GitHub Actions 工作流 `.github/workflows/ci.yml` 在 push / PR 时运行测试与语法检查。
 
 ## 兼容
 

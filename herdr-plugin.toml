@@ -20,13 +20,13 @@ command = ["python", "groupchat.py", "status"]
 
 [[actions]]
 id = "start-manager"
-title = "启动总管 tab"
+title = "Start Manager tab"
 contexts = ["workspace"]
 command = ["python", "plugin_actions.py", "start-manager"]
 
 [[actions]]
 id = "end-task"
-title = "结束 task"
+title = "End task"
 contexts = ["workspace"]
 command = ["python", "plugin_actions.py", "end-task"]
 
