@@ -1,8 +1,10 @@
-# herdr-groupchat
+# herdr-taskflow
 
 English | [简体中文](README.zh-CN.md)
 
-Minimal herdr plugin for multi-agent collaboration. Python stdlib only.
+**Multi-agent task orchestration for Herdr.** One Manager, many workers, one report.
+
+Python stdlib only.
 
 ## Core architecture: one task in, fan out, one report out
 
@@ -19,7 +21,7 @@ Manager  →  workers  →  Manager report
 Install:
 
 ```bash
-herdr plugin install zhenda-hub/herdr-groupchat
+herdr plugin install zhenda-hub/herdr-taskflow
 ```
 
 Add shortcuts to herdr `config.toml` (Windows: `%APPDATA%\herdr\config.toml`, Linux/macOS: `~/.config/herdr/config.toml`):
@@ -28,13 +30,13 @@ Add shortcuts to herdr `config.toml` (Windows: `%APPDATA%\herdr\config.toml`, Li
 [[keys.command]]
 key = "prefix+m"
 type = "plugin_action"
-command = "zhenda.groupchat.start-manager"
+command = "zhenda.taskflow.start-manager"
 description = "Start Manager tab"
 
 [[keys.command]]
 key = "prefix+e"
 type = "plugin_action"
-command = "zhenda.groupchat.end-task"
+command = "zhenda.taskflow.end-task"
 description = "End task"
 ```
 
@@ -47,8 +49,8 @@ Run `herdr server reload-config`. `prefix` defaults to `ctrl+b`.
 CLI equivalent:
 
 ```bash
-herdr plugin action invoke zhenda.groupchat.start-manager
-herdr plugin action invoke zhenda.groupchat.end-task
+herdr plugin action invoke zhenda.taskflow.start-manager
+herdr plugin action invoke zhenda.taskflow.end-task
 ```
 
 ## Config

@@ -1,8 +1,10 @@
-# herdr-groupchat
+# herdr-taskflow
 
 [English](README.md) | 简体中文
 
-极简的 herdr 多 agent 协作插件。只依赖 Python 标准库。
+**Multi-agent task orchestration for Herdr.** 一个 Manager，多个 worker，一份 report。
+
+只依赖 Python 标准库。
 
 ## 核心架构：总-分-总
 
@@ -19,7 +21,7 @@ Manager（总）  →  workers（分）  →  Manager 汇总（总）
 安装：
 
 ```bash
-herdr plugin install zhenda-hub/herdr-groupchat
+herdr plugin install zhenda-hub/herdr-taskflow
 ```
 
 在 herdr 的 `config.toml` 末尾追加（Windows：`%APPDATA%\herdr\config.toml`，Linux/macOS：`~/.config/herdr/config.toml`）：
@@ -28,13 +30,13 @@ herdr plugin install zhenda-hub/herdr-groupchat
 [[keys.command]]
 key = "prefix+m"
 type = "plugin_action"
-command = "zhenda.groupchat.start-manager"
+command = "zhenda.taskflow.start-manager"
 description = "启动 Manager tab"
 
 [[keys.command]]
 key = "prefix+e"
 type = "plugin_action"
-command = "zhenda.groupchat.end-task"
+command = "zhenda.taskflow.end-task"
 description = "结束 task"
 ```
 
@@ -47,8 +49,8 @@ description = "结束 task"
 命令行等价：
 
 ```bash
-herdr plugin action invoke zhenda.groupchat.start-manager
-herdr plugin action invoke zhenda.groupchat.end-task
+herdr plugin action invoke zhenda.taskflow.start-manager
+herdr plugin action invoke zhenda.taskflow.end-task
 ```
 
 ## 配置

@@ -2,7 +2,7 @@
 
 ## 项目定位
 
-`herdr-groupchat` 是 herdr 多 agent 群聊/协作的编排器。核心流程是「总分总」：
+`herdr-taskflow` 是 herdr 多 agent 群聊/协作的编排器。核心流程是「总分总」：
 
 1. 总管给一个总 task；
 2. 各 worker 独立产出、互相讨论；
