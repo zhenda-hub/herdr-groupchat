@@ -2,19 +2,43 @@
 
 [English](README.md) | 简体中文
 
-**Multi-agent task orchestration for Herdr.** 一个 Manager，多个 worker，一份 report。
+**Multi-agent task orchestration for Herdr.**
 
-只依赖 Python 标准库。
+## 理念：总-分-总
 
-## 核心架构：总-分-总
+一个任务进去，分给 worker，收回来一份 report。
 
 ```
 Manager（总）  →  workers（分）  →  Manager 汇总（总）
 ```
 
 1. **总**：Manager tab 接一个总任务，决定用哪些 worker / agent。
-2. **分**：每个 worker 一个 tab，在自己的输出目录里干活。
+2. **分**：每个 worker 一个 tab，在自己的工作目录里干活。
 3. **总**：Manager 收齐所有产出，写 `report.md`。
+
+## subagent 的两种用法
+
+**1. 同一项工作，多个不同 agent 竞争** —— 提高质量。
+
+```
+同一个任务 → Claude Code、Codex、OpenCode、pi、DeepSeek Harness ...
+```
+
+每个 agent 在自己的 **workspace** 里独立完成；Manager 对比结果、合并最好的部分或选出赢家。适合设计、架构、疑难 bug、高风险决策。
+
+**2. 不同工作，多个同类 agent 并行** —— 提高速度。
+
+```
+任务 A → pi worker 1（worktree 1）
+任务 B → pi worker 2（worktree 2）
+任务 C → pi worker 3（worktree 3）
+```
+
+每个 worker 用独立的 **git worktree**，互不冲突。适合独立模块、测试、大重构。
+
+herdr-taskflow 两种都支持：每个 worker 是独立 tab，有自己的 workspace/工作目录和产出；也可以把 Claude Code、Codex、OpenCode、pi、DeepSeek Harness 或任何 herdr 能识别的 agent 混着用。
+
+只依赖 Python 标准库。
 
 ## 快速开始
 
