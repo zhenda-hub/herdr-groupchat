@@ -83,6 +83,42 @@ herdr plugin action invoke zhenda.taskflow.end-task
 
 Current isolation is **workspace only** (each worker has its own folder). Worktree isolation is a TODO. Good first use cases: new projects, architecture, research, and code review competition. The Manager prompt is auto-selected by system locale (Chinese locale → `manager.md`, otherwise `manager.en.md`); set `TASKFLOW_LANG=zh` or `en` to override.
 
+## Screenshots
+
+A real run: one task, four different agents competing (3D seaside amusement park).
+
+**1. Give the Manager one task and the worker agents**
+
+![Task request](docs/screenshots/01-task-request.png)
+
+**2. Manager and four worker tabs in Herdr**
+
+![Agents tabs](docs/screenshots/02-agents-tabs.png)
+
+**3. Workers write plans first; Manager summarizes them for approval**
+
+![Plans summary](docs/screenshots/03-plans-summary.png)
+
+**4. User approves the plans**
+
+![User approval](docs/screenshots/04-user-approval.png)
+
+**5. Manager dispatches the shared brief to all workers**
+
+![Execution dispatch](docs/screenshots/05-execution-dispatch.png)
+
+**6. Manager polls progress and worker status while they run**
+
+![Progress polling](docs/screenshots/06-progress-polling.png)
+
+**7. All results collected; Manager compares by worker name**
+
+![Report comparison](docs/screenshots/07-report-compare.png)
+
+**8. Manager writes `report.md` — reference only; the user makes the final decision**
+
+![Report update](docs/screenshots/08-report-update.png)
+
 ## Config
 
 `config.json` in the plugin root:

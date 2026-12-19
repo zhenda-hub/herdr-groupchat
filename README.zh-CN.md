@@ -85,6 +85,42 @@ herdr plugin action invoke zhenda.taskflow.end-task
 
 当前隔离方式是 **workspace only**（每个 worker 自己的文件夹）；worktree 隔离为 TODO。适合先从新项目、架构、调研、代码评审类竞争开始用。Manager 提示词按系统语言自动选择（中文环境用 `manager.md`，其他用 `manager.en.md`）；可用 `TASKFLOW_LANG=zh` 或 `en` 强制指定。
 
+## 截图
+
+一次真实运行：一个任务，四个不同 agent 同题竞争（3D 海滨游乐园）。
+
+**1. 给 Manager 一个任务和要用的 worker agent**
+
+![任务输入](docs/screenshots/01-task-request.png)
+
+**2. Manager 和四个 worker tab**
+
+![Agents 列表](docs/screenshots/02-agents-tabs.png)
+
+**3. worker 先写计划，Manager 汇总给用户确认**
+
+![计划汇总](docs/screenshots/03-plans-summary.png)
+
+**4. 用户确认计划**
+
+![用户确认](docs/screenshots/04-user-approval.png)
+
+**5. Manager 并发派发执行任务**
+
+![派发执行](docs/screenshots/05-execution-dispatch.png)
+
+**6. Manager 轮询进度和 worker 状态**
+
+![进度轮询](docs/screenshots/06-progress-polling.png)
+
+**7. 收齐结果后，Manager 按 worker 实名对比**
+
+![报告对比](docs/screenshots/07-report-compare.png)
+
+**8. Manager 写 `report.md`：仅供参考，最终由用户定夺**
+
+![报告更新](docs/screenshots/08-report-update.png)
+
 ## 配置
 
 插件根目录 `config.json`：
